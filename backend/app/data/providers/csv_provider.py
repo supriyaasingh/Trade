@@ -25,7 +25,7 @@ from app.core.models import (
     Quote,
     Shareholding,
 )
-from app.data.providers.base import MarketDataProvider
+from app.data.providers.base import MarketDataProvider, compute_breadth
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -68,7 +68,7 @@ class CsvProvider(MarketDataProvider):
                 symbol=r["symbol"].upper(), name=r["name"], exchange=r.get("exchange") or "NSE", sector=r["sector"],
                 industry=r.get("industry") or r["sector"], cap_tier=r.get("cap_tier") or "mid",
                 indices=[x.strip() for x in (r.get("indices") or "").split(";") if x.strip()],
-                shares_outstanding=_f(r["shares_outstanding"]), free_float_pct=_f(r.get("free_float_pct"), 50.0),
+                shares_outstanding=_f(r.get("shares_outstanding")), free_float_pct=_f(r.get("free_float_pct")),
                 listing_date=_d(r.get("listing_date")), delisted_on=_d(r.get("delisted_on")),
             ))
         return out
@@ -170,30 +170,7 @@ class CsvProvider(MarketDataProvider):
         return out, (self._meta(DataKind.INDICES, as_of) if out else self.unavailable(DataKind.INDICES, "No index files"))
 
     def breadth(self):
-        from app.analytics.indicators import ema
-
-        adv = dec = unch = a50 = a200 = hi = lo = 0
-        vol = val = 0.0
-        uni = self.universe()
-        as_of = None
-        for c in uni:
-            q, m = self.quote(c.symbol)
-            if not q:
-                continue
-            as_of = m.as_of
-            adv += q.ltp > q.prev_close
-            dec += q.ltp < q.prev_close
-            unch += q.ltp == q.prev_close
-            closes = [x.c for x in self._daily(c.symbol)]
-            a50 += len(closes) >= 50 and q.ltp > ema(closes, 50)[-1]
-            a200 += len(closes) >= 200 and q.ltp > ema(closes, 200)[-1]
-            hi += bool(q.week52_high and q.high >= q.week52_high)
-            lo += bool(q.week52_low and q.low <= q.week52_low)
-            vol += q.volume
-            val += q.traded_value
-        n = max(1, len(uni))
-        return Breadth(advancers=adv, decliners=dec, unchanged=unch, pct_above_ema50=a50 / n * 100, pct_above_ema200=a200 / n * 100,
-                       new_highs_52w=hi, new_lows_52w=lo, total_volume=vol, total_traded_value=val), self._meta(DataKind.QUOTE, as_of)
+        return compute_breadth(self, DataStatus.EOD)
 
     def events(self):
         out = [MarketEvent(date=_d(r["date"]), symbol=r.get("symbol") or None, kind=r["kind"], title=r["title"])

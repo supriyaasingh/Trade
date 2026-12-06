@@ -15,8 +15,8 @@ class Company(BaseModel):
     industry: str
     cap_tier: str  # large / mid / small / micro
     indices: list[str] = Field(default_factory=list)
-    shares_outstanding: float  # number of shares
-    free_float_pct: float  # 0-100
+    shares_outstanding: float | None = None  # number of shares; None when no reference data supplies it
+    free_float_pct: float | None = None  # 0-100
     listing_date: date | None = None
     delisted_on: date | None = None  # kept for survivorship-bias-free backtests
     description: str | None = None

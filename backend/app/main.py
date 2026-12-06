@@ -12,8 +12,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.container import get_container
+from app.api.fund_routes import router as fund_router
+from app.api.live_routes import router as live_router
+from app.api.live_routes import session_user
 from app.api.routes import router
 from app.core.config import settings
 
@@ -37,11 +41,15 @@ async def _alert_loop(interval: float) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     c = get_container()
-    log.info("provider: %s", c.provider.describe())
+    log.info("provider: %s", c.provider.describe().get("name"))
+    if c.kite is not None:
+        c.kite.start_streaming()
     task = asyncio.create_task(_alert_loop(settings.alert_interval_s)) if settings.alert_interval_s > 0 else None
     yield
     if task:
         task.cancel()
+    if c.kite is not None:
+        c.kite.stop_streaming()
 
 
 app = FastAPI(
@@ -50,7 +58,22 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
-app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"], allow_headers=["*"],
+                   allow_credentials=True)
+
+# With a broker feed, market data is licensed to the signed-in account holder only, so every data
+# route requires the Zerodha session. These paths stay open so the sign-in flow can work.
+OPEN_PATHS = ("/api/health", "/api/meta", "/api/auth/", "/api/learn")
+
+
+@app.middleware("http")
+async def require_session_for_broker_data(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and request.method != "OPTIONS" and not path.startswith(OPEN_PATHS):
+        c = get_container()
+        if c.kite is not None and session_user(request, c) is None:
+            return JSONResponse({"detail": "Sign in with Zerodha to view market data.", "code": "auth_required"}, status_code=401)
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -65,3 +88,5 @@ async def timing(request: Request, call_next):
 
 
 app.include_router(router)
+app.include_router(live_router)
+app.include_router(fund_router)

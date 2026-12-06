@@ -248,7 +248,7 @@ def future_nifty(s: Snapshot, universe: list[Snapshot]) -> dict | None:
         "Potential candidate only, not a predicted inclusion. NSE's semi-annual index review applies its own rules "
         "(free-float market cap ranking, liquidity/impact cost, F&O eligibility and listing history).",
     ]
-    if s.company.free_float_pct < 30:
+    if s.company.free_float_pct is not None and s.company.free_float_pct < 30:
         cautions.append(f"Low free float ({s.company.free_float_pct:.0f}%) reduces index weight eligibility.")
     cautions += [f"Governance flag: {f}" for f in s.qual.governance_flags]
     signals = [

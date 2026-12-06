@@ -11,12 +11,20 @@ from app.core.config import Settings, settings
 from app.core.datastatus import DataStatus
 from app.core.db import Database
 from app.data.providers.base import MarketDataProvider
+from app.data.service import MarketDataService
+from app.data.store import TickStore
 from app.engines.horizons import EngineContext
 from app.portfolio.service import PortfolioService
 from app.prediction.model import PredictionService
 
 
-def make_provider(cfg: Settings) -> MarketDataProvider:
+def make_provider(cfg: Settings, db: Database | None = None, ticks: TickStore | None = None) -> MarketDataProvider:
+    if cfg.provider == "kite":
+        from app.data.providers.csv_provider import CsvProvider
+        from app.data.providers.kite.provider import KiteProvider
+
+        ref = CsvProvider(cfg.csv_data_dir) if (cfg.csv_data_dir / "companies.csv").exists() else None
+        return KiteProvider(cfg, db or Database(cfg.database_path), reference=ref, ticks=ticks)
     if cfg.provider == "csv":
         from app.data.providers.csv_provider import CsvProvider
 
@@ -25,15 +33,31 @@ def make_provider(cfg: Settings) -> MarketDataProvider:
         from app.data.providers.sample import SampleProvider
 
         return SampleProvider()
-    raise ValueError(f"Unknown STOCKMIND_PROVIDER '{cfg.provider}'. Use 'sample' or 'csv', or add a licensed provider.")
+    raise ValueError(f"Unknown STOCKMIND_PROVIDER '{cfg.provider}'. Use 'sample', 'csv' or 'kite'.")
 
 
 class Container:
     def __init__(self, cfg: Settings = settings, provider: MarketDataProvider | None = None, db: Database | None = None):
         self.cfg = cfg
-        self.provider = provider or make_provider(cfg)
         self.db = db or Database(cfg.database_path)
-        self.snaps = SnapshotService(self.provider)
+        self.ticks = TickStore()
+        self.provider = provider or make_provider(cfg, self.db, self.ticks)
+        self.ticks = getattr(self.provider, "ticks", self.ticks)
+        self.snaps = SnapshotService(self.provider, ttl_s=cfg.snapshot_ttl_s)
+        self.market = MarketDataService(cfg, self.provider, self.ticks)
+
+    @property
+    def kite(self):
+        """The Kite provider when that is the active provider, else None."""
+        from app.data.providers.kite.provider import KiteProvider
+
+        return self.provider if isinstance(self.provider, KiteProvider) else None
+
+    @cached_property
+    def funds(self):
+        from app.funds.service import FundService
+
+        return FundService(self.cfg, self.provider, self.snaps)
 
     @cached_property
     def predictions(self) -> PredictionService:

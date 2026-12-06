@@ -107,10 +107,12 @@ def _fundamentals(s: Snapshot) -> None:
     price = s.quote.ltp if s.quote else (s.daily[-1].c if s.daily else None)
     s.set("price", price, "No price available")
     shares = s.company.shares_outstanding
-    s.set("shares_outstanding", shares)
-    mcap = market_cap(price, shares) if price else None
-    s.set("market_cap_cr", mcap, "No price available")
-    s.set("free_float_mcap_cr", mcap * s.company.free_float_pct / 100 if mcap else None, "No price available")
+    s.set("shares_outstanding", shares, "Shares outstanding not supplied (add companies.csv reference data)")
+    mcap = market_cap(price, shares) if price and shares else None
+    s.set("market_cap_cr", mcap, "No price available" if not price else "Shares outstanding not supplied")
+    ff_pct = s.company.free_float_pct
+    s.set("free_float_mcap_cr", mcap * ff_pct / 100 if mcap and ff_pct is not None else None,
+          "Market cap or free-float percentage not available")
 
     if not a:
         s.missing["financials"] = "No financial statements available"
