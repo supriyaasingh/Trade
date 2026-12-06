@@ -15,19 +15,26 @@ export class ApiError extends Error {
 export const AUTH_EVENT = "stockmind:auth-required";
 
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
     ...init,
     credentials: "include", // session cookie is HttpOnly; the browser never sees broker tokens
     headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
-  });
+    });
+  } catch {
+    throw new ApiError(0, "Could not reach the API. Check your connection, or whether the backend is deployed.");
+  }
   if (!res.ok) {
-    let msg = res.statusText;
+    // HTTP/2 has no status text, and platform error pages are not JSON: always keep the status code.
+    let msg = res.statusText || "";
     let code: string | undefined;
     try {
       const j = await res.json();
       code = j.code;
       msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j);
     } catch {}
+    if (!msg) msg = res.status >= 500 ? `The API failed (HTTP ${res.status}). The backend may not have started; check its deployment logs.` : `HTTP ${res.status}`;
     if (res.status === 401 && code === "auth_required" && typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_EVENT));
     throw new ApiError(res.status, msg, code);
   }
