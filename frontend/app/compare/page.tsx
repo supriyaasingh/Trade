@@ -1,89 +1,90 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { X } from "lucide-react";
 import { useApi } from "@/lib/api";
-import { crore, inr } from "@/lib/format";
+import { cr, inr } from "@/lib/format";
 import { LearnMore } from "@/components/LearnMore";
-import { BulletList, DataBadge, ErrorBox, Loading, PageHeader, ScoreChip, Section, SymbolLink } from "@/components/ui";
+import { Bullets, DataBadge, EmptyState, ErrorState, LoadingPanel, PageHeader, Panel, Score, SymbolCell, inputCls } from "@/components/ui";
 
 function Compare() {
   const sp = useSearchParams();
+  const router = useRouter();
   const [syms, setSyms] = useState<string[]>([]);
-  const [pick, setPick] = useState("");
   const { data: uni } = useApi<any>("/api/universe?limit=500");
   useEffect(() => {
     const init = (sp.get("symbols") || "").split(",").filter(Boolean).map((s) => s.toUpperCase());
-    setSyms(init.length ? init.slice(0, 5) : ["NIVEL", "TAPEN", "ARVEX"]);
+    setSyms(init.slice(0, 5));
   }, [sp]);
+  const update = (next: string[]) => { setSyms(next); router.replace(`/compare?symbols=${next.join(",")}`); };
   const path = syms.length >= 2 ? `/api/compare?symbols=${syms.join(",")}` : null;
   const { data, error, loading } = useApi<any>(path);
-  const add = () => { if (pick && !syms.includes(pick) && syms.length < 5) setSyms([...syms, pick]); setPick(""); };
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Compare stocks" subtitle="Up to five companies side by side. Which one looks stronger depends on your horizon, so every horizon is scored separately." />
-      <div className="card flex flex-wrap items-center gap-2 p-4">
+    <div className="space-y-6">
+      <PageHeader title="Compare stocks" description="Up to five companies side by side. Which one looks stronger depends on your horizon, so each horizon is scored separately." />
+      <div className="panel flex flex-wrap items-center gap-2 p-4">
         {syms.map((s) => (
-          <span key={s} className="flex items-center gap-1 rounded-full border border-line bg-surface-2 px-3 py-1 text-sm">
-            {s}<button onClick={() => setSyms(syms.filter((x) => x !== s))} className="text-ink-3 hover:text-down-ink" aria-label={`Remove ${s}`}>✕</button>
+          <span key={s} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-2 bg-raised px-3 text-[13px] font-medium">
+            {s}<button onClick={() => update(syms.filter((x) => x !== s))} className="text-ink-3 hover:text-down" aria-label={`Remove ${s}`}><X size={13} /></button>
           </span>
         ))}
         {syms.length < 5 ? (
-          <div className="flex gap-2">
-            <select value={pick} onChange={(e) => setPick(e.target.value)} className="rounded-md border border-line bg-bg px-2 py-1 text-sm" aria-label="Add a stock">
-              <option value="">Add a stock…</option>
-              {(uni?.rows || []).filter((r: any) => !syms.includes(r.symbol)).map((r: any) => <option key={r.symbol} value={r.symbol}>{r.symbol}: {r.name}</option>)}
-            </select>
-            <button onClick={add} className="rounded-md bg-accent/20 px-3 py-1 text-sm hover:bg-accent/30">Add</button>
-          </div>
+          <select value="" onChange={(e) => e.target.value && update([...syms, e.target.value])} className={`${inputCls} !h-8 w-64`} aria-label="Add a stock">
+            <option value="">Add a stock…</option>
+            {(uni?.rows || []).filter((r: any) => !syms.includes(r.symbol)).map((r: any) => <option key={r.symbol} value={r.symbol}>{r.symbol} · {r.name}</option>)}
+          </select>
         ) : <span className="text-xs text-ink-3">Maximum of five stocks</span>}
       </div>
-      {syms.length < 2 ? <p className="text-sm text-ink-3">Pick at least two stocks.</p> : error ? <ErrorBox error={error} /> : loading && !data ? <Loading /> : data ? (
+      {syms.length < 2 ? <div className="panel"><EmptyState title="Pick at least two stocks" body="Add stocks above, or use “Compare” on any stock page." /></div>
+        : error ? <ErrorState error={error} /> : loading && !data ? <LoadingPanel rows={8} /> : data ? (
         <>
-          <Section title="Verdict" right={<DataBadge status={data.data_status[0]} compact />}>
-            <p className="text-sm text-ink">{data.summary}</p>
-            <div className="mt-3"><BulletList items={data.narrative} /></div>
-          </Section>
-          <Section title="Side by side" subtitle="▲ marks the best value for each metric">
+          <Panel title="Summary" actions={<DataBadge status={data.data_status[0]} compact />}>
+            <p className="text-[13px] text-ink">{data.summary}</p>
+            <div className="mt-3"><Bullets items={data.narrative} /></div>
+          </Panel>
+          <Panel title="Side by side" subtitle="The best value for each metric is highlighted" bodyClass="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[720px] text-[13px]">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs text-ink-3">
-                    <th className="py-2 font-normal">Metric</th>
-                    {data.companies.map((c: any) => <th key={c.symbol} className="py-2 text-right font-normal"><div className="flex justify-end"><SymbolLink symbol={c.symbol} name={c.name} /></div></th>)}
+                  <tr className="text-[11px] uppercase tracking-wide text-ink-3">
+                    <th className="sticky left-0 bg-bg-2 px-5 py-3 text-left font-medium">Metric</th>
+                    {data.companies.map((c: any) => <th key={c.symbol} className="bg-bg-2 px-4 py-3 text-right font-medium normal-case tracking-normal"><div className="flex justify-end"><SymbolCell symbol={c.symbol} name={c.name} /></div></th>)}
                   </tr>
                 </thead>
                 <tbody>
-                  <tr className="border-b border-line/60"><td className="py-1.5 text-ink-2">Price</td>{data.companies.map((c: any) => <td key={c.symbol} className="num text-right">₹{inr(c.price, 2)}</td>)}</tr>
-                  <tr className="border-b border-line/60"><td className="py-1.5 text-ink-2">Market cap</td>{data.companies.map((c: any) => <td key={c.symbol} className="num text-right">{crore(c.market_cap_cr)}</td>)}</tr>
-                  <tr className="border-b border-line/60"><td className="py-1.5 text-ink-2">Sector</td>{data.companies.map((c: any) => <td key={c.symbol} className="text-right text-xs text-ink-2">{c.sector}</td>)}</tr>
+                  <Row label="Price">{data.companies.map((c: any) => <td key={c.symbol} className="num px-4 text-right">₹{inr(c.price, 2)}</td>)}</Row>
+                  <Row label="Market cap">{data.companies.map((c: any) => <td key={c.symbol} className="num px-4 text-right">{cr(c.market_cap_cr)}</td>)}</Row>
+                  <Row label="Sector">{data.companies.map((c: any) => <td key={c.symbol} className="px-4 text-right text-xs text-ink-2">{c.sector}</td>)}</Row>
                   {data.metrics.map((m: any) => (
-                    <tr key={m.key} className="border-b border-line/60">
-                      <td className="py-1.5 text-ink-2"><span className="flex items-center gap-1">{m.label} <LearnMore k={m.learn_key} /><span className="text-[10px] text-ink-3">({m.better} is better)</span></span></td>
+                    <Row key={m.key} label={<span className="flex items-center gap-1">{m.label} <LearnMore k={m.learn_key} /><span className="text-[10px] text-ink-3">{m.better} is better</span></span>}>
                       {data.symbols.map((s: string) => (
-                        <td key={s} className={`num text-right ${m.best === s ? "font-semibold text-up-ink" : m.values[s] === null ? "text-ink-3" : ""}`}>
-                          {m.values[s] === null ? "n/a" : inr(m.values[s], 2)}{m.best === s ? " ▲" : ""}
+                        <td key={s} className={`num px-4 text-right ${m.best === s ? "font-semibold text-up" : m.values[s] === null ? "text-ink-3" : ""}`}>
+                          {m.values[s] === null ? "n/a" : inr(m.values[s], 2)}
                         </td>
                       ))}
-                    </tr>
+                    </Row>
                   ))}
                   {["intraday", "swing", "medium", "long", "risk"].map((h) => (
-                    <tr key={h} className="border-b border-line/60">
-                      <td className="py-1.5 capitalize text-ink-2">{h === "risk" ? "Risk score (higher = riskier)" : `${h} score`}</td>
-                      {data.symbols.map((s: string) => <td key={s} className="text-right"><ScoreChip value={data.scores[s][h]} invert={h === "risk"} /></td>)}
-                    </tr>
+                    <Row key={h} label={<span className="capitalize">{h === "risk" ? "Risk score (higher is riskier)" : `${h} score`}</span>}>
+                      {data.symbols.map((s: string) => <td key={s} className="px-4"><div className="flex justify-end"><Score value={data.scores[s][h]} invert={h === "risk"} /></div></td>)}
+                    </Row>
                   ))}
-                  <tr><td className="py-1.5 text-ink-2">Metrics won</td>{data.symbols.map((s: string) => <td key={s} className="num text-right">{data.wins[s]}</td>)}</tr>
+                  <Row label="Metrics won">{data.symbols.map((s: string) => <td key={s} className="num px-4 text-right">{data.wins[s]}</td>)}</Row>
                 </tbody>
               </table>
             </div>
-          </Section>
+          </Panel>
         </>
       ) : null}
     </div>
   );
 }
 
+function Row({ label, children }: { label: React.ReactNode; children: React.ReactNode }) {
+  return <tr className="border-t border-line"><td className="sticky left-0 bg-card px-5 py-2.5 text-ink-2">{label}</td>{children}</tr>;
+}
+
 export default function Page() {
-  return <Suspense fallback={<Loading />}><Compare /></Suspense>;
+  return <Suspense fallback={<LoadingPanel />}><Compare /></Suspense>;
 }

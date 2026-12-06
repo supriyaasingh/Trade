@@ -10,6 +10,7 @@ StockMind AI never presents simulated numbers as market data. Every value the AP
 |---|---|---|
 | `sample` (default) | Deterministic synthetic data for 38 **fictional** companies (two delisted, so backtests are not survivorship-biased). Indices are based at 1,000 so they cannot be mistaken for real levels. | `sample` |
 | `csv` | Your own licensed end-of-day and fundamentals files, laid out as below. | `end_of_day` |
+| `kite` | Zerodha Kite Connect: live ticks, depth, quotes and historical candles for the signed-in user ([setup](KITE.md)). Uses the CSV files below as reference data for fundamentals when present. | `live`, or `unavailable` when signed out |
 
 The CSV provider reports live quotes, intraday candles and order books as **unavailable**. The
 intraday engine therefore produces no entries on CSV data. That is deliberate: entries are never made

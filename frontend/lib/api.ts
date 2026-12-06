@@ -6,25 +6,36 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
 
+/** Fired when the API says a Zerodha session is required; the shell shows the sign-in screen. */
+export const AUTH_EVENT = "stockmind:auth-required";
+
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
+    credentials: "include", // session cookie is HttpOnly; the browser never sees broker tokens
     headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
   });
   if (!res.ok) {
     let msg = res.statusText;
+    let code: string | undefined;
     try {
       const j = await res.json();
+      code = j.code;
       msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j);
     } catch {}
-    throw new ApiError(res.status, msg);
+    if (res.status === 401 && code === "auth_required" && typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_EVENT));
+    throw new ApiError(res.status, msg, code);
   }
   return res.json();
+}
+
+export function invalidate(prefix: string) {
+  for (const k of Array.from(cache.keys())) if (k.startsWith(prefix)) cache.delete(k);
 }
 
 const cache = new Map<string, unknown>();

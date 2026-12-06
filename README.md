@@ -5,10 +5,25 @@ four investment horizons, explains every score, and is honest about what it does
 
 > **It ships with synthetic sample data for fictional companies.** Nothing it shows out of the box is
 > market data, and the UI labels every value as `Sample data`. Connect a licensed data source before
-> relying on any output (see [docs/DATA.md](docs/DATA.md)). This is research tooling, not investment
-> advice. It never places trades.
+> relying on any output: Zerodha Kite Connect ([docs/KITE.md](docs/KITE.md)) or licensed files
+> ([docs/DATA.md](docs/DATA.md)). This is research tooling, not investment advice. It never places trades.
 
 ## What it does
+
+- **Zerodha Kite Connect as the primary live source** ([docs/KITE.md](docs/KITE.md)):
+  - OAuth sign-in; the access token is encrypted at rest and never reaches the browser.
+  - WebSocket ticks with market depth, streamed to the UI over SSE, with a polling fallback.
+  - Batched REST quotes, incrementally stored historical candles and instrument-token normalisation,
+    within Kite's rate limits.
+  - Stale-data warnings and a read-only view of holdings, positions and orders.
+  - A provider interface (`MarketDataProvider`) for adding more sources.
+- **Mutual funds:**
+  - Coin holdings via Kite's read-only MF API.
+  - Scheme research from AMFI NAVs: returns with formulas, volatility, drawdown, Sharpe and Sortino,
+    rolling and calendar returns, allocation, overlap and look-through.
+- **Institutional dark UI:**
+  - Collapsible sidebar, ⌘K search, and mobile drawer plus bottom navigation.
+  - Every page shows data status and timestamps, with loading, empty, error and stale states.
 
 - **Dashboard.** Indices, a sentiment composite, breadth, sector performance, unusual buying,
   breakouts, potentially undervalued names, events and announcements. Each value has a data-status
@@ -31,7 +46,7 @@ four investment horizons, explains every score, and is honest about what it does
   instructions.
 - **Formulas** (CAGR, ROE, ROCE, D/E, FCF, P/E, PEG, R/R) with worked numerical examples, and a
   **Learn more** drawer for every metric.
-- **Model lab:**
+- **Backtesting:**
   - Point-in-time features and purged, embargoed walk-forward validation.
   - Logistic regression compared with gradient boosting.
   - Out-of-sample AUC, Brier score and calibration.
@@ -59,12 +74,11 @@ cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.main:app --port 8000          # docs at http://localhost:8000/docs
-python -m pytest -q                        # 29 tests
+python -m pytest -q                        # 48 tests
 
 # UI on :3000 (in another terminal)
 cd frontend
-cp .env.example .env.local                 # NEXT_PUBLIC_API_URL=http://localhost:8000
-npm install
+npm install                                # /api is proxied to :8000 (STOCKMIND_API_ORIGIN to change)
 npm run dev                                # or: npm run build && npm start
 ```
 
@@ -72,7 +86,9 @@ npm run dev                                # or: npm run build && npm start
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `STOCKMIND_PROVIDER` | `sample` | `sample` or `csv` |
+| `STOCKMIND_PROVIDER` | `sample` | `sample`, `csv` or `kite` ([Kite setup](docs/KITE.md)) |
+| `STOCKMIND_SECRET_KEY` | none | Required for Kite: encrypts tokens and signs session cookies |
+| `STOCKMIND_FUND_PROVIDER` | `sample` | `sample` or `files` (AMFI NAVs plus your files) |
 | `STOCKMIND_CSV_DIR` | `data/csv` | Root of your licensed CSV files ([layout](docs/DATA.md)) |
 | `STOCKMIND_DB_PATH` | `data/stockmind.sqlite3` | Paper portfolios and alerts |
 | `STOCKMIND_CORS_ORIGINS` | `http://localhost:3000,...` | Allowed UI origins |
@@ -105,7 +121,11 @@ backend/app/
   scanners/      the four discovery scanners, breakouts, order-book anomaly detection
   prediction/    features, Indian cost model, walk-forward models, backtest
   portfolio/ alerts/ api/
-frontend/app/    dashboard, discover, engines, stock/[symbol], compare, portfolio, alerts, models, learn
+  data/providers/kite/  Kite Connect client, WebSocket ticker, OAuth sessions, instruments
+  data/service.py unified market data service (normalisation, live quotes, staleness)
+  funds/         mutual fund providers (sample, AMFI files) and analytics
+frontend/app/    overview, market-watch, discover, intraday, swing, undervalued, future-leaders,
+                 research, stock/[symbol], funds, portfolio, backtesting, alerts, settings, compare, learn
 ```
 
 ## Design principles

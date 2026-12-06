@@ -185,6 +185,39 @@ _e("ranking_score", "Ranking score vs probability", "Why a score of 80 is not an
    "StockMind's 0-100 scores rank stocks by how well their metrics match each horizon's criteria. They are not calibrated probabilities. Only the prediction model outputs a probability, and its out-of-sample accuracy is shown next to it.")
 
 
+# ---- mutual funds
+_e("nav", "NAV (Net Asset Value)", "The per-unit value of a mutual fund, published once a day.",
+   "NAV = (market value of the fund's holdings + cash - liabilities) / units outstanding. AMFI publishes NAVs after market hours, so a NAV is always an end-of-day value.",
+   "NAV = (Assets - Liabilities) / Units outstanding",
+   "Compare NAV changes over time, not NAV levels between funds: a NAV of 20 is not 'cheaper' than a NAV of 200.",
+   "A fund that launched recently has a low NAV only because it started at 10.")
+_e("expense_ratio", "Expense ratio (TER)", "The yearly fee a fund deducts from its assets.",
+   "The total expense ratio is charged daily inside the NAV. Direct plans have lower expense ratios than regular plans because no distributor commission is paid.",
+   "Annual cost on Rs 1,00,000 = 1,00,000 x TER",
+   "Over long periods small differences compound: 0.5% a year is about 10% of final value over 20 years at 12% returns.")
+_e("sharpe", "Sharpe ratio", "Return earned per unit of volatility, above a risk-free rate.",
+   "Sharpe = (fund return - risk-free rate) / annualised volatility. StockMind uses the 1-year return and an assumed risk-free rate shown next to the figure.",
+   "Sharpe = (R_fund - R_f) / sigma",
+   "Higher is better when comparing funds of the same category over the same period.",
+   "Not meaningful for very low-volatility funds such as liquid funds, and unstable over short windows.",
+   "Return 14%, risk-free 6.5%, volatility 15%: (14 - 6.5) / 15 = 0.50.")
+_e("sortino", "Sortino ratio", "Like Sharpe, but only downside volatility counts as risk.",
+   "Sortino = (return - risk-free rate) / downside deviation, where downside deviation uses only negative daily returns.",
+   "Sortino = (R_fund - R_f) / sigma_downside")
+_e("rolling_returns", "Rolling returns", "Every 1-year return the fund has delivered, not just the latest one.",
+   "A rolling 1-year return is computed for each day in the history. The spread (minimum, median, maximum, share positive) shows how consistent the fund has been, which a single trailing return hides.",
+   read="A high share of positive rolling returns and a narrow range indicate consistency.")
+_e("fund_overlap", "Portfolio overlap", "How much two funds hold the same stocks.",
+   "Overlap adds up, for every stock both funds hold, the smaller of its two weights. 60% overlap means the two funds are largely the same portfolio.",
+   "Overlap = sum over shared stocks of min(weight in A, weight in B)",
+   "Owning several funds with high overlap adds cost without adding diversification.")
+_e("look_through", "Look-through exposure", "What you actually own once your funds are combined.",
+   "Each fund's latest portfolio disclosure is weighted by the amount you hold in it, giving your combined equity / debt split, sector exposure and largest underlying stocks.",
+   pitfalls="Portfolio disclosures are monthly and lag by up to a month.")
+_e("asset_allocation", "Asset allocation", "The split between equity, debt, cash and other assets.",
+   "Equity drives long-term growth and volatility; debt and cash dampen swings. Hybrid funds mix them; their allocation can change over time.")
+
+
 def get(key: str) -> dict | None:
     return G.get(key)
 

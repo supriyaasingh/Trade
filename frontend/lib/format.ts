@@ -31,5 +31,35 @@ export function timeLabel(iso?: string | null) {
 }
 export function changeClass(x: number | null | undefined) {
   if (x === null || x === undefined || x === 0) return "text-ink-2";
-  return x > 0 ? "text-up-ink" : "text-down-ink";
+  return x > 0 ? "text-up" : "text-down";
 }
+
+export function signed(x: number | null | undefined, d = 2) {
+  if (x === null || x === undefined || Number.isNaN(x)) return "—";
+  return `${x > 0 ? "+" : ""}${x.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+}
+export function rupee(x: number | null | undefined, d = 2) {
+  return x === null || x === undefined || Number.isNaN(x) ? "—" : `₹${inr(x, d)}`;
+}
+/** ₹ crore with lakh-crore compaction: 211046 -> ₹2.11 L cr */
+export function cr(x: number | null | undefined) {
+  if (x === null || x === undefined || Number.isNaN(x)) return "—";
+  if (Math.abs(x) >= 1e5) return `₹${(x / 1e5).toFixed(2)} L cr`;
+  if (Math.abs(x) >= 1000) return `₹${inr(x / 1000, 1)}k cr`;
+  return `₹${inr(x, 0)} cr`;
+}
+export function ago(iso?: string | null) {
+  if (!iso) return "—";
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return `${Math.max(0, Math.round(s))}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+export function istTime(iso?: string | null, withDate = true) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-IN", withDate
+    ? { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }
+    : { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata" });
+}
+export const tone = (x: number | null | undefined) => (x === null || x === undefined || x === 0 ? "text-ink-2" : x > 0 ? "text-up" : "text-down");

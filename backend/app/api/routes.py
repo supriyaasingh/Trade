@@ -311,3 +311,74 @@ def evaluate_alerts(c: Container = Depends(get_container)):
 @router.get("/alerts/events")
 def alert_events(limit: int = Query(100, ge=1, le=1000), c: Container = Depends(get_container)):
     return c.alerts.events(limit)
+
+
+# ------------------------------------------------------------------ screener
+SCREEN_METRICS = {  # query param -> (snapshot key, comparison)
+    "min_mcap_cr": ("market_cap_cr", "ge"), "max_mcap_cr": ("market_cap_cr", "le"),
+    "min_volume": ("volume", "ge"), "min_rvol": ("rvol", "ge"), "max_pe": ("pe", "le"),
+    "min_revenue_cagr": ("revenue_cagr_3y", "ge"), "min_profit_cagr": ("profit_cagr_3y", "ge"),
+    "min_roce": ("roce", "ge"), "max_de": ("de", "le"), "min_institutional": ("institutional_pct", "ge"),
+}
+
+
+@router.get("/screener")
+def screener(
+    horizon: Horizon = "long",
+    sector: list[str] = Query(default=[]),
+    cap: list[str] = Query(default=[]),
+    min_price: float | None = None, max_price: float | None = None,
+    min_mcap_cr: float | None = None, max_mcap_cr: float | None = None,
+    min_volume: float | None = None, min_rvol: float | None = None, max_pe: float | None = None,
+    min_revenue_cagr: float | None = None, min_profit_cagr: float | None = None,
+    min_roce: float | None = None, max_de: float | None = None, min_institutional: float | None = None,
+    min_score: float = 0.0, limit: int = Query(200, ge=1, le=1000),
+    c: Container = Depends(get_container),
+):
+    """Multi-factor screen. A stock missing a filtered metric is excluded and counted, never assumed to pass."""
+    given = {k: v for k, v in locals().items() if k in SCREEN_METRICS and v is not None}
+    ctx = c.ctx()
+    rows, excluded_missing = [], {}
+    for s in c.snaps.all():
+        if sector and s.company.sector not in sector:
+            continue
+        if cap and s.company.cap_tier not in cap:
+            continue
+        px = s.get("price")
+        if (min_price is not None and (px is None or px < min_price)) or (max_price is not None and (px is None or px > max_price)):
+            continue
+        ok = True
+        for param, val in given.items():
+            key, op = SCREEN_METRICS[param]
+            v = s.get(key)
+            if v is None:
+                excluded_missing[key] = excluded_missing.get(key, 0) + 1
+                ok = False
+                break
+            if (op == "ge" and v < val) or (op == "le" and v > val):
+                ok = False
+                break
+        if not ok:
+            continue
+        res = ENGINES[horizon](s, ctx)
+        sc = res["score"]
+        if sc.score is None or sc.score < min_score:
+            continue
+        risk = risk_score(s)
+        plan = res.get("plan")
+        rows.append({
+            "symbol": s.symbol, "name": s.company.name, "sector": s.company.sector, "cap_tier": s.company.cap_tier,
+            "price": px, "change_pct": s.get("change_pct"), "market_cap_cr": s.get("market_cap_cr"), "pe": s.get("pe"),
+            "revenue_cagr_3y": s.get("revenue_cagr_3y"), "profit_cagr_3y": s.get("profit_cagr_3y"), "roce": s.get("roce"),
+            "de": s.get("de"), "institutional_pct": s.get("institutional_pct"), "rvol": s.get("rvol"), "volume": s.get("volume"),
+            "score": round(sc.score, 1), "confidence": sc.confidence, "coverage": round(sc.coverage, 2), "uncertainty": sc.uncertainty,
+            "risk_score": None if risk.score is None else round(risk.score, 1), "status": status_for(sc, risk, s),
+            "strength": sc.strengths[0] if sc.strengths else None, "weakness": sc.weaknesses[0] if sc.weaknesses else None,
+            "plan": None if not plan else {k: plan.get(k) for k in ("available", "actionable", "illustrative_only", "setup", "entry_zone",
+                                                                     "stop_loss", "target_1", "target_2", "risk_reward_t1", "bias")},
+            "data_status": s.quote_meta.status.value, "as_of": s.quote_meta.as_of.isoformat() if s.quote_meta.as_of else None,
+        })
+    rows.sort(key=lambda r: -r["score"])
+    return {"horizon": horizon, "label": HORIZONS[horizon], "count": len(rows), "rows": rows[:limit],
+            "excluded_missing": excluded_missing, "sectors": sorted({s.company.sector for s in c.snaps.all()}),
+            "cap_tiers": sorted({s.company.cap_tier for s in c.snaps.all()})}
