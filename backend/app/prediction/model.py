@@ -139,15 +139,20 @@ def backtest(ds: Dataset, wf: WalkForwardResult, p: MarketDataProvider, horizon:
     tax_paid = 0.0
     from datetime import date
 
-    for d in rebal:
+    for k, d in enumerate(rebal):
+        # each period's result is recorded at the period END (next rebalance date), not its start
+        end_d = rebal[k + 1] if k + 1 < len(rebal) else dates[-1]
         m = t == d
         if not m.any():
             continue
         cand = np.where(m)[0]
         cand = cand[(prob[cand] > 0.5) & (ds.traded_value[idx[cand]] >= min_traded_value)]
         picks = cand[np.argsort(-prob[cand])][:top_k]
+        if end_d <= d:
+            break
         if picks.size == 0:
-            curve.append({"date": _d(d), "equity": equity, "benchmark": capital * idx_by.get(int(d), bench0) / bench0 if bench0 else None})
+            b = idx_by.get(int(end_d))
+            curve.append({"date": _d(end_d), "equity": round(equity, 2), "benchmark": round(capital * b / bench0, 2) if b and bench0 else None})
             continue
         alloc = equity / top_k
         period_pnl = 0.0
@@ -169,8 +174,8 @@ def backtest(ds: Dataset, wf: WalkForwardResult, p: MarketDataProvider, horizon:
             yr = date.fromordinal(int(d)).year
             yearly_gain[yr] = yearly_gain.get(yr, 0.0) + pnl
         equity += period_pnl
-        b = idx_by.get(int(d))
-        curve.append({"date": _d(d), "equity": round(equity, 2), "benchmark": round(capital * b / bench0, 2) if b and bench0 else None})
+        b = idx_by.get(int(end_d))
+        curve.append({"date": _d(end_d), "equity": round(equity, 2), "benchmark": round(capital * b / bench0, 2) if b and bench0 else None})
     for yr, g in yearly_gain.items():
         if g > 0:
             tax_paid += g * costs.stcg_rate

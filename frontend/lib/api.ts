@@ -1,0 +1,72 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+  });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      const j = await res.json();
+      msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j);
+    } catch {}
+    throw new ApiError(res.status, msg);
+  }
+  return res.json();
+}
+
+const cache = new Map<string, unknown>();
+
+/** Tiny SWR-style hook: cached, refetchable, cancels stale responses. */
+export function useApi<T = any>(path: string | null) {
+  const [data, setData] = useState<T | undefined>(path ? (cache.get(path) as T | undefined) : undefined);
+  const [error, setError] = useState<Error | null>(null);
+  const [loading, setLoading] = useState<boolean>(!!path && !cache.has(path));
+  const seq = useRef(0);
+
+  const load = useCallback(async () => {
+    if (!path) return;
+    const id = ++seq.current;
+    setLoading(true);
+    try {
+      const d = await api<T>(path);
+      cache.set(path, d);
+      if (id === seq.current) {
+        setData(d);
+        setError(null);
+      }
+    } catch (e) {
+      if (id === seq.current) setError(e as Error);
+    } finally {
+      if (id === seq.current) setLoading(false);
+    }
+  }, [path]);
+
+  useEffect(() => {
+    if (path && cache.has(path)) setData(cache.get(path) as T);
+    load();
+  }, [path, load]);
+
+  return { data, error, loading, reload: load };
+}
+
+export function qs(params: Record<string, string | number | undefined | null | (string | number)[]>) {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === "") continue;
+    if (Array.isArray(v)) v.forEach((x) => u.append(k, String(x)));
+    else u.set(k, String(v));
+  }
+  const s = u.toString();
+  return s ? `?${s}` : "";
+}

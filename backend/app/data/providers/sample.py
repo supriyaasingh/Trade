@@ -369,14 +369,15 @@ class SampleProvider(MarketDataProvider):
         pats = set(p.patterns)
         depth = last.v * 0.18
         ratio = float(np.exp(rng.normal(0, 0.25)))
+        jitter = float(np.exp(rng.normal(0, 0.12)))
         if "accumulation" in pats:
-            ratio = 2.4
+            ratio = 2.4 * jitter
         elif "breakout" in pats:
-            ratio = 1.7
+            ratio = 1.7 * jitter
         elif "distribution" in pats or "downtrend" in pats:
-            ratio = 0.45
+            ratio = 0.45 * jitter
         elif "retail_frenzy" in pats:
-            ratio = 1.5
+            ratio = 1.5 * jitter
         buy_qty = depth * ratio / (1 + ratio) * 2
         sell_qty = depth * 2 - buy_qty
         avg_order = {"large": 180, "mid": 120, "small": 90, "micro": 60}[p.tier]
