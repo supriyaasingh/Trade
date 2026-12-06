@@ -13,6 +13,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+# Vercel sets VERCEL=1. Its functions have a read-only filesystem except /tmp, and no long-lived process.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+
+
 def _env_float(name: str, default: float) -> float:
     try:
         return float(os.environ.get(name, default))
@@ -27,7 +31,9 @@ class Settings:
         default_factory=lambda: Path(os.environ.get("STOCKMIND_CSV_DIR", "data/csv"))
     )
     database_path: Path = field(
-        default_factory=lambda: Path(os.environ.get("STOCKMIND_DB_PATH", "data/stockmind.sqlite3"))
+        default_factory=lambda: Path(os.environ.get(
+                "STOCKMIND_DB_PATH", "/tmp/stockmind.sqlite3" if ON_VERCEL else "data/stockmind.sqlite3"
+            ))
     )
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(
@@ -42,9 +48,10 @@ class Settings:
     intraday_max_staleness_s: float = field(
         default_factory=lambda: _env_float("STOCKMIND_INTRADAY_MAX_STALENESS_S", 60.0)
     )
-    # How often the background alert evaluator runs (seconds). 0 disables it.
+    # How often the background alert evaluator runs (seconds). 0 disables it. Off by default on
+    # Vercel, where there is no long-lived process: call POST /api/alerts/evaluate instead.
     alert_interval_s: float = field(
-        default_factory=lambda: _env_float("STOCKMIND_ALERT_INTERVAL_S", 300.0)
+        default_factory=lambda: _env_float("STOCKMIND_ALERT_INTERVAL_S", 0.0 if ON_VERCEL else 300.0)
     )
 
 

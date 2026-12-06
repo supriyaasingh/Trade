@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+// Empty means same origin: on Vercel (and under `vercel dev`) /api/* is routed to the backend service.
+// Set NEXT_PUBLIC_API_URL only when the API runs elsewhere, e.g. uvicorn on :8000 with `npm run dev`.
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

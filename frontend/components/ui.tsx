@@ -127,7 +127,7 @@ export function ErrorBox({ error, retry }: { error: Error; retry?: () => void })
     <div className="rounded-lg border border-down/40 bg-down/10 p-4 text-sm text-down-ink">
       <div className="font-medium">Could not load data</div>
       <div className="mt-1 text-ink-2">{error.message}</div>
-      <div className="mt-1 text-xs text-ink-3">Is the API running? Start it with: cd backend && uvicorn app.main:app --port 8000</div>
+      <div className="mt-1 text-xs text-ink-3">Is the API running? Locally: `vercel dev` from the repo root, or uvicorn on :8000 with NEXT_PUBLIC_API_URL set.</div>
       {retry ? <button onClick={retry} className="mt-2 rounded border border-line px-2 py-1 text-xs text-ink hover:bg-surface-2">Retry</button> : null}
     </div>
   );

@@ -57,7 +57,7 @@ and `backend/app/analytics/snapshot.py`.
 # API on :8000
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn app.main:app --port 8000          # docs at http://localhost:8000/docs
 python -m pytest -q                        # 29 tests
 
@@ -76,6 +76,23 @@ npm run dev                                # or: npm run build && npm start
 | `STOCKMIND_CSV_DIR` | `data/csv` | Root of your licensed CSV files ([layout](docs/DATA.md)) |
 | `STOCKMIND_DB_PATH` | `data/stockmind.sqlite3` | Paper portfolios and alerts |
 | `STOCKMIND_CORS_ORIGINS` | `http://localhost:3000,...` | Allowed UI origins |
+
+## Deploy on Vercel
+
+`vercel.json` deploys both apps as one Vercel project with two services:
+
+- **`frontend`** is Next.js and serves every path except `/api/*`.
+- **`backend`** is FastAPI (`backend/app/main.py`) and serves `/api/*`. Its routes are already
+  prefixed with `/api`.
+
+The browser calls the API on the same origin, so leave `NEXT_PUBLIC_API_URL` unset on Vercel. Run
+`vercel dev` from the repo root to start both services together locally.
+
+Limits of running serverless:
+- **Paper portfolios and alerts are not kept.** SQLite lives in `/tmp` and is lost whenever a
+  function instance is recycled. Point the storage at a hosted Postgres before relying on them.
+- **Alerts are not checked automatically.** The background checker is off (there is no long-lived
+  process). Call `POST /api/alerts/evaluate` on a schedule instead.
 
 ## Layout
 
